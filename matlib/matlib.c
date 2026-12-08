@@ -163,10 +163,11 @@ void draw_model(Model* model, Camera* cam, Color ambient){
     glad_glUniform4f(ambient_loc, ambient.r, ambient.g, ambient.b, ambient.a);
     glad_glUniform3f(view_pos_loc, cam->position.x, cam->position.y, cam->position.z);
 
-    if(model->material.albedo.id > 0)
-        glad_glBindTexture(GL_TEXTURE_2D, model->material.albedo.id);
 
     for (size_t i = 0; i < model->mesh_count; i++) {
+        if(model->material.albedo.id > 0)
+            glad_glBindTexture(GL_TEXTURE_2D, model->material.albedo.id);
+
         glad_glBindVertexArray(model->meshes[i].vao);
         if(model->meshes[i].index_count > 0)
             glad_glDrawElements(GL_TRIANGLES, model->meshes[i].index_count, GL_UNSIGNED_INT, 0);
@@ -195,105 +196,133 @@ void free_model(Model* model){
 Mesh* load_meshes_gltf(const char* filename, cgltf_data* data, unsigned int* mesh_count){
     assert(data);
 
-    *mesh_count = data->meshes[0].primitives_count;
+    *mesh_count = data->meshes_count;
     
     Mesh* meshes_out = malloc(sizeof(Mesh) * *mesh_count);
 
     for (size_t i = 0 ; i < *mesh_count; i++) {
-        meshes_out[i] = load_mesh_gltf(filename, data, i);
+        meshes_out[i] = load_mesh_gltf(data, i);
     }
 
     return meshes_out;
 }
 
-Mesh load_mesh_gltf(const char* filename, cgltf_data* data, unsigned int primitive_index) {
+Mesh load_mesh_gltf(cgltf_data* data, int mesh_index) {
     assert(data);
-
     Mesh mesh_out = {0};
-    mesh_out.positions = NULL;
-    mesh_out.normals = NULL;
-    mesh_out.tex_coords = NULL;
-    mesh_out.bone_ids= NULL;
-    mesh_out.weights = NULL;
-        
-    if (data->meshes_count > 0 && data->meshes[0].primitives_count > 0) {
-        
-        // For now, we only grab the first primitive of the first mesh
-        cgltf_primitive* primitive = &data->meshes[0].primitives[primitive_index];
-   
-        for (cgltf_size k = 0; k < primitive->attributes_count; ++k) {
-            cgltf_attribute* attr = &primitive->attributes[k];
+
+    if (mesh_index >= data->meshes_count) {
+        return mesh_out;
+    }
+
+    cgltf_mesh* gltf_mesh = &data->meshes[mesh_index];
+    if (gltf_mesh->primitives_count == 0) {
+        return mesh_out;
+    }
+
+    unsigned int total_vertices = 0;
+    unsigned int total_indices = 0;
+
+    for (unsigned int p = 0; p < gltf_mesh->primitives_count; ++p) {
+        cgltf_primitive* prim = &gltf_mesh->primitives[p];
+        for (unsigned int k = 0; k < prim->attributes_count; ++k) {
+            if (prim->attributes[k].type == cgltf_attribute_type_position) {
+                total_vertices += prim->attributes[k].data->count;
+                break;
+            }
+        }
+        if (prim->indices) {
+            total_indices += prim->indices->count;
+        }
+    }
+
+    if (total_vertices == 0) {
+        return mesh_out;
+    }
+
+    mesh_out.vertex_count = total_vertices;
+    mesh_out.index_count = total_indices;
+
+    mesh_out.positions = (float*)calloc(total_vertices * 3, sizeof(float));
+    mesh_out.normals = (float*)calloc(total_vertices * 3, sizeof(float));
+    mesh_out.tex_coords = (float*)calloc(total_vertices * 2, sizeof(float));
+    mesh_out.bone_ids = (uint8_t*)calloc(total_vertices * 4, sizeof(uint8_t));
+    mesh_out.weights = (float*)calloc(total_vertices * 4, sizeof(float));
+    if (total_indices > 0) {
+        mesh_out.indices = (uint32_t*)malloc(total_indices * sizeof(uint32_t));
+    }
+
+    unsigned int vertex_cursor = 0;
+    unsigned int index_cursor = 0;
+
+    for (unsigned int p = 0; p < gltf_mesh->primitives_count; ++p) {
+        cgltf_primitive* prim = &gltf_mesh->primitives[p];
+        unsigned int prim_verts = 0;
+
+        for (unsigned int k = 0; k < prim->attributes_count; ++k) {
+            cgltf_attribute* attr = &prim->attributes[k];
             cgltf_accessor* accessor = attr->data;
-                        
-    
-            cgltf_size float_count = cgltf_accessor_unpack_floats(accessor, NULL, 0);
+
+            int float_count = cgltf_accessor_unpack_floats(accessor, NULL, 0);
             float* num_buffer = (float*)malloc(sizeof(float) * float_count);
             cgltf_accessor_unpack_floats(accessor, num_buffer, float_count);
-    
             int num_components = cgltf_num_components(accessor->type);
 
             if (attr->type == cgltf_attribute_type_position) {
-                mesh_out.positions = malloc(accessor->count * 3 * sizeof(float));
-                mesh_out.vertex_count = accessor->count;
-                
-                for (cgltf_size v = 0; v < accessor->count; ++v) {
-                    mesh_out.positions[v * 3 + 0] = num_buffer[v * num_components + 0];
-                    mesh_out.positions[v * 3 + 1] = num_buffer[v * num_components + 1];
-                    mesh_out.positions[v * 3 + 2] = num_buffer[v * num_components + 2];
+                prim_verts = accessor->count;
+                for (unsigned int v = 0; v < accessor->count; ++v) {
+                    unsigned int dst = vertex_cursor + v;
+                    mesh_out.positions[dst * 3 + 0] = num_buffer[v * num_components + 0];
+                    mesh_out.positions[dst * 3 + 1] = num_buffer[v * num_components + 1];
+                    mesh_out.positions[dst * 3 + 2] = num_buffer[v * num_components + 2];
                 }
-            } 
-            else if (attr->type == cgltf_attribute_type_normal) {
-                mesh_out.normals = malloc(accessor->count * 3 * sizeof(float));
-                
-                for (cgltf_size v = 0; v < accessor->count; ++v) {
-                    mesh_out.normals[v * 3 + 0] = num_buffer[v * num_components + 0];
-                    mesh_out.normals[v * 3 + 1] = num_buffer[v * num_components + 1];
-                    mesh_out.normals[v * 3 + 2] = num_buffer[v * num_components + 2];
+            } else if (attr->type == cgltf_attribute_type_normal) {
+                for (unsigned int v = 0; v < accessor->count; ++v) {
+                    unsigned int dst = vertex_cursor + v;
+                    mesh_out.normals[dst * 3 + 0] = num_buffer[v * num_components + 0];
+                    mesh_out.normals[dst * 3 + 1] = num_buffer[v * num_components + 1];
+                    mesh_out.normals[dst * 3 + 2] = num_buffer[v * num_components + 2];
                 }
-            } 
-            else if (attr->type == cgltf_attribute_type_texcoord) {
-                mesh_out.tex_coords = malloc(accessor->count * 2 * sizeof(float));
-                
-                for (cgltf_size v = 0; v < accessor->count; ++v) {
-                    mesh_out.tex_coords[v * 2 + 0] = num_buffer[v * num_components + 0];
-                    // Note: "1.0 - ..." to flip Y coord, OpenGL expect Y on bottom left
-                    mesh_out.tex_coords[v * 2 + 1] = 1.0f - num_buffer[v * num_components + 1]; 
+            } else if (attr->type == cgltf_attribute_type_texcoord) {
+                for (unsigned int  v = 0; v < accessor->count; ++v) {
+                    unsigned int  dst = vertex_cursor + v;
+                    mesh_out.tex_coords[dst * 2 + 0] = num_buffer[v * num_components + 0];
+                    mesh_out.tex_coords[dst * 2 + 1] = 1.0f - num_buffer[v * num_components + 1];
                 }
-            }
-            else if (attr->type == cgltf_attribute_type_joints) {
-                mesh_out.bone_ids= malloc(accessor->count * 4 * sizeof(uint8_t));
-                // Unpack and copy data into mesh_out.joint_ids (4 components per vertex)
-                for (cgltf_size v = 0; v < accessor->count; ++v) {
-                    mesh_out.bone_ids[v * 4 + 0] = (unsigned int)num_buffer[v * num_components + 0];
-                    mesh_out.bone_ids[v * 4 + 1] = (unsigned int)num_buffer[v * num_components + 1];
-                    mesh_out.bone_ids[v * 4 + 2] = (unsigned int)num_buffer[v * num_components + 2];
-                    mesh_out.bone_ids[v * 4 + 3] = (unsigned int)num_buffer[v * num_components + 3];
+            } else if (attr->type == cgltf_attribute_type_joints) {
+                for (unsigned int  v = 0; v < accessor->count; ++v) {
+                    unsigned int  dst = vertex_cursor + v;
+                    mesh_out.bone_ids[dst * 4 + 0] = (uint8_t)num_buffer[v * num_components + 0];
+                    mesh_out.bone_ids[dst * 4 + 1] = (uint8_t)num_buffer[v * num_components + 1];
+                    mesh_out.bone_ids[dst * 4 + 2] = (uint8_t)num_buffer[v * num_components + 2];
+                    mesh_out.bone_ids[dst * 4 + 3] = (uint8_t)num_buffer[v * num_components + 3];
                 }
-            }
-            else if (attr->type == cgltf_attribute_type_weights) {
-                mesh_out.weights = malloc(accessor->count * 4 * sizeof(float));
-                // Unpack and copy data into mesh_out.weights (4 components per vertex)
-                for (cgltf_size v = 0; v < accessor->count; ++v) {
-                    mesh_out.weights[v * 4 + 0] = num_buffer[v * num_components + 0];
-                    mesh_out.weights[v * 4 + 1] = num_buffer[v * num_components + 1];
-                    mesh_out.weights[v * 4 + 2] = num_buffer[v * num_components + 2];
-                    mesh_out.weights[v * 4 + 3] = num_buffer[v * num_components + 3];
+            } else if (attr->type == cgltf_attribute_type_weights) {
+                for (unsigned int  v = 0; v < accessor->count; ++v) {
+                    unsigned int  dst = vertex_cursor + v;
+                    mesh_out.weights[dst * 4 + 0] = num_buffer[v * num_components + 0];
+                    mesh_out.weights[dst * 4 + 1] = num_buffer[v * num_components + 1];
+                    mesh_out.weights[dst * 4 + 2] = num_buffer[v * num_components + 2];
+                    mesh_out.weights[dst * 4 + 3] = num_buffer[v * num_components + 3];
                 }
             }
+
             free(num_buffer);
         }
 
-        if (primitive->indices) {
-            mesh_out.index_count = primitive->indices->count;
-            mesh_out.indices = malloc(mesh_out.index_count * sizeof(uint32_t));
-            for (cgltf_size i = 0; i < mesh_out.index_count; ++i) {
-                mesh_out.indices[i] = (uint32_t)cgltf_accessor_read_index(primitive->indices, i);
+        if (prim->indices && mesh_out.indices) {
+            for (unsigned int i = 0; i < prim->indices->count; ++i) {
+                uint32_t raw_idx = (uint32_t)cgltf_accessor_read_index(prim->indices, i);
+                mesh_out.indices[index_cursor + i] = (uint32_t)(vertex_cursor + raw_idx);
             }
+            index_cursor += prim->indices->count;
         }
+
+        vertex_cursor += prim_verts;
     }
+
     glad_glGenVertexArrays(1, &mesh_out.vao);
     glad_glBindVertexArray(mesh_out.vao);
-
     glad_glGenBuffers(5, mesh_out.vbo_ids);
 
     glad_glBindBuffer(GL_ARRAY_BUFFER, mesh_out.vbo_ids[ATTRIB_POSITION]);
@@ -312,7 +341,7 @@ Mesh load_mesh_gltf(const char* filename, cgltf_data* data, unsigned int primiti
     glad_glEnableVertexAttribArray(ATTRIB_TEX_COORDS);
 
     glad_glBindBuffer(GL_ARRAY_BUFFER, mesh_out.vbo_ids[ATTRIB_BONE_IDS]);
-    glad_glBufferData(GL_ARRAY_BUFFER, mesh_out.vertex_count * 4 * sizeof(int), mesh_out.bone_ids, GL_STATIC_DRAW);
+    glad_glBufferData(GL_ARRAY_BUFFER, mesh_out.vertex_count * 4 * sizeof(uint8_t), mesh_out.bone_ids, GL_STATIC_DRAW);
     glad_glVertexAttribIPointer(ATTRIB_BONE_IDS, 4, GL_UNSIGNED_BYTE, 4 * sizeof(uint8_t), (void*)0);
     glad_glEnableVertexAttribArray(ATTRIB_BONE_IDS);
 
@@ -321,10 +350,12 @@ Mesh load_mesh_gltf(const char* filename, cgltf_data* data, unsigned int primiti
     glad_glVertexAttribPointer(ATTRIB_WEIGHTS, 4, GL_FLOAT, GL_FALSE, 4 * sizeof(float), (void*)0);
     glad_glEnableVertexAttribArray(ATTRIB_WEIGHTS);
 
-    unsigned int ebo;
-    glad_glGenBuffers(1, &ebo);
-    glad_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
-    glad_glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh_out.index_count * sizeof(unsigned int), mesh_out.indices, GL_STATIC_DRAW);
+    if (mesh_out.index_count > 0 && mesh_out.indices) {
+        unsigned int ebo;
+        glad_glGenBuffers(1, &ebo);
+        glad_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo);
+        glad_glBufferData(GL_ELEMENT_ARRAY_BUFFER, mesh_out.index_count * sizeof(uint32_t), mesh_out.indices, GL_STATIC_DRAW);
+    }
 
     glad_glBindVertexArray(0);
     glad_glBindBuffer(GL_ARRAY_BUFFER, 0);

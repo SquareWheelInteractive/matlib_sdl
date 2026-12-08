@@ -31,7 +31,7 @@ int main() {
     house.material.albedo = load_texture("./resources/houseTexture.png", TEX_FILTER_NEAREST);
 
     Light light = create_light(LIGHT_TYPE_SPOT, (vec3s){3,1,0}, WHITE, 5, glms_vec3_zero(), 0);
-    Light sun = create_light(LIGHT_TYPE_DIRECTIONAL, glms_vec3_zero(), (Color){0.8f,0.75f,0.65f,1}, 0, (vec3s){-1,-1,0}, 1);
+    Light sun = create_light(LIGHT_TYPE_DIRECTIONAL, glms_vec3_zero(), (Color){0.8f,0.75f,0.65f,1}, 0, (vec3s){-1,-1,-0.5f}, 1);
     light.intensity = 4;
     sun.intensity = 2;
 
