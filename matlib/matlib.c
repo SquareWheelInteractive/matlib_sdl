@@ -163,10 +163,10 @@ void draw_model(Model* model, Camera* cam, Color ambient){
     glad_glUniform4f(ambient_loc, ambient.r, ambient.g, ambient.b, ambient.a);
     glad_glUniform3f(view_pos_loc, cam->position.x, cam->position.y, cam->position.z);
 
+    if(model->material.albedo.id > 0)
+        glad_glBindTexture(GL_TEXTURE_2D, model->material.albedo.id);
 
     for (size_t i = 0; i < model->mesh_count; i++) {
-        if(model->material.albedo.id > 0)
-            glad_glBindTexture(GL_TEXTURE_2D, model->material.albedo.id);
 
         glad_glBindVertexArray(model->meshes[i].vao);
         if(model->meshes[i].index_count > 0)
@@ -223,9 +223,9 @@ Mesh load_mesh_gltf(cgltf_data* data, int mesh_index) {
     unsigned int total_vertices = 0;
     unsigned int total_indices = 0;
 
-    for (unsigned int p = 0; p < gltf_mesh->primitives_count; ++p) {
+    for (unsigned int p = 0; p < gltf_mesh->primitives_count; p++) {
         cgltf_primitive* prim = &gltf_mesh->primitives[p];
-        for (unsigned int k = 0; k < prim->attributes_count; ++k) {
+        for (unsigned int k = 0; k < prim->attributes_count; k++) {
             if (prim->attributes[k].type == cgltf_attribute_type_position) {
                 total_vertices += prim->attributes[k].data->count;
                 break;
@@ -243,11 +243,11 @@ Mesh load_mesh_gltf(cgltf_data* data, int mesh_index) {
     mesh_out.vertex_count = total_vertices;
     mesh_out.index_count = total_indices;
 
-    mesh_out.positions = (float*)calloc(total_vertices * 3, sizeof(float));
-    mesh_out.normals = (float*)calloc(total_vertices * 3, sizeof(float));
+    mesh_out.positions  = (float*)calloc(total_vertices * 3, sizeof(float));
+    mesh_out.normals    = (float*)calloc(total_vertices * 3, sizeof(float));
     mesh_out.tex_coords = (float*)calloc(total_vertices * 2, sizeof(float));
-    mesh_out.bone_ids = (uint8_t*)calloc(total_vertices * 4, sizeof(uint8_t));
-    mesh_out.weights = (float*)calloc(total_vertices * 4, sizeof(float));
+    mesh_out.bone_ids   = (uint8_t*)calloc(total_vertices * 4, sizeof(uint8_t));
+    mesh_out.weights    = (float*)calloc(total_vertices * 4, sizeof(float));
     if (total_indices > 0) {
         mesh_out.indices = (uint32_t*)malloc(total_indices * sizeof(uint32_t));
     }
@@ -680,20 +680,33 @@ Texture load_texture(const char* path, int filter){
     glad_glGenTextures(1, &texture.id);
     glad_glBindTexture(GL_TEXTURE_2D, texture.id);
 
+    unsigned int gl_filter;
+    switch (filter) {
+        case TEX_FILTER_LINEAR:
+            gl_filter = GL_LINEAR;
+            break;
+        case TEX_FILTER_NEAREST:
+            gl_filter = GL_NEAREST;
+            break;
+        default:
+            gl_filter = TEX_FILTER_NEAREST;
+            break;
+    }
+
     stbi_set_flip_vertically_on_load(1);
     unsigned char* data = stbi_load(path, &texture.width, &texture.height, &texture.channels, 0);
     if(data){
         switch (texture.channels) {
             case 3:
                 glad_glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-                glad_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-                glad_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+                glad_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter);
+                glad_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter);
                 glad_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, texture.width, texture.height, 0, GL_RGB, GL_UNSIGNED_BYTE, data);
                 glad_glGenerateMipmap(GL_TEXTURE_2D);
                 break;
             case 4:
-                glad_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-                glad_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glad_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, gl_filter);
+                glad_glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, gl_filter);
                 glad_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, texture.width, texture.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
                 glad_glGenerateMipmap(GL_TEXTURE_2D);
                 break;
