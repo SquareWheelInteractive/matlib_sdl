@@ -10,6 +10,7 @@
 #include "cgltf.h"
 #include "skeleton.h"
 #include "global.h"
+#include "mat_misc.h"
 
 Global global;
 
@@ -130,16 +131,6 @@ void close_window(){
 }
 
 /* - - - Model related - - - */
-
-static int is_file_extension(const char* filename, const char* extension) {
-    size_t file_len = strlen(filename);
-    size_t ext_len = strlen(extension);
-
-    if (ext_len > file_len)
-        return 0;
-
-    return strcmp(filename + file_len - ext_len, extension) == 0;
-}
 
 void draw_model(Model* model, Camera* cam, Color ambient){
     if(!model || !cam || !model->meshes) return;
@@ -533,31 +524,11 @@ bool is_key_pressed_once(KeyCode scan_code){
    
     return false;
 }
+
 bool is_key_pressed(KeyCode scan_code){
     return global.input.keyboard.keys[(SDL_Scancode)scan_code];
 }
 
-char* get_file_content(const char* fileName){
-    FILE *fp;
-    long size = 0;
-    char* file_content;
-    
-    /* Read File to get size */
-    fp = fopen(fileName, "rb");
-    if(fp == NULL) {
-        return NULL;
-    }
-    fseek(fp, 0L, SEEK_END);
-    size = ftell(fp)+1;
-    fclose(fp);
-    /* Read File for Content */
-    fp = fopen(fileName, "r");
-    file_content = (char*)memset(malloc(size), '\0', size);
-    fread(file_content, 1, size-1, fp);
-    fclose(fp);
-
-    return file_content;
-}
 unsigned int create_shader_program(const char* vert_shader_path, const char* frag_shader_path){
     const char* vert = get_file_content(vert_shader_path);
     if(vert == NULL){
