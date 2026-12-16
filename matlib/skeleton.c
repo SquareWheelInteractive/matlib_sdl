@@ -1,7 +1,7 @@
 #include "skeleton.h"
 #include <string.h>
 #include <math.h>
-#include "glad/glad.h"
+#include "../external/glad/glad.h"
 
 static int node_to_bone_index(cgltf_skin* skin, cgltf_node* node) {
     for (size_t i = 0; i < skin->joints_count; i++)

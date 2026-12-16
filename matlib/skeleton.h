@@ -2,8 +2,8 @@
 #include <stdint.h>
 #include <stddef.h>
 #define CGLM_USE_ANONYMOUS_STRUCT 1
-#include "cglm/struct.h" // IWYU pragma: keep
-#include "cgltf.h"
+#include "../external/cglm/struct.h" // IWYU pragma: keep
+#include "../external/cgltf.h"
 
 #define MAX_BONES      128
 #define MAX_CLIPS      32

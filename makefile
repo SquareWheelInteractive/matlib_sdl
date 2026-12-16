@@ -6,8 +6,8 @@ SRC      := main.c $(wildcard matlib/*.c) external/glad/glad.c
 OBJ      := $(SRC:%.c=$(BUILD)/%.o)
 DEP      := $(OBJ:.o=.d)
 
-CPPFLAGS := -I. -Iexternal -DDEBUG_INFO -MMD -MP
-CFLAGS   := -std=c99 -Wextra -g
+CPPFLAGS := -I. -I./external -DDEBUG_INFO -MMD -MP
+CFLAGS   := -std=c99 -g
 LDFLAGS  :=
 LDLIBS   := -lSDL3 -lm
 

@@ -1,6 +1,8 @@
 #include "matlib/matlib.h"
 #include "glad/glad.h"
 #include "matlib/lights.h"
+#include "matlib/text.h"
+#include "matlib/global.h"
 
 #define WIDTH 800
 #define HEIGHT 600
@@ -39,6 +41,8 @@ int main() {
     man.material.shader = skinning_shader;
     man.material.albedo = load_texture("./resources/CesiumMan_img0.jpg", TEX_FILTER_LINEAR);
 
+    TextFont font;
+    text_font_load(&font, "./resources/Redaction35-Regular.ttf", 32.0f);
     //main loop
     while (!window_should_close()) {
         light.position = cam.position;
@@ -66,9 +70,17 @@ int main() {
 
         draw_cubemap(cube_map, cam);
 
+        begin_text(&font, global.window_context.screen_width, global.window_context.screen_height);
+
+        draw_text_format(&font, 32, 32, 1, 1, 1, 1, "This is demo text\n");
+        draw_text_format(&font, 32, 64, 1, 1, 0.33f, 1, "Flashlight (F): %s", light.enabled ? "on" : "off");
+
+        end_text(&font);
+
         end_drawing();
     }
 
+    text_font_free(&font);
     free_model(&house);
     free_model(&man);
 

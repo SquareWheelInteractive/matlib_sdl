@@ -202,7 +202,7 @@ Mesh load_mesh_gltf(cgltf_data* data, int mesh_index) {
     assert(data);
     Mesh mesh_out = {0};
 
-    if (mesh_index >= data->meshes_count) {
+    if (mesh_index >= (int)data->meshes_count) {
         return mesh_out;
     }
 
